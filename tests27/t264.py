@@ -68,7 +68,9 @@ with sync_playwright() as p:
     ok('[search swaps] no page errors', not errs, errs); c.close()
     # ---------- 4. recalls from the worker ----------
     U = json.load(open(REPO + '/data/recalls25/u.json')); R_ = json.load(open(REPO + '/data/recalls25/r.json'))
-    code = next((k for k, v in U['u'].items() if re.fullmatch(r'\d{12,13}', k) and v and R_['items'][v[0]][1] == 'f'), None)
+    _cat = set()  # 27.4.2: the recall feed now lists UPCs Lumi has no record for; test with one that is in the catalog
+    for _t in range(11): _cat.update(d[0] for d in json.load(open(REPO + f'/data/index-{_t}.json'))['docs'])
+    code = next((k for k, v in U['u'].items() if re.fullmatch(r'\d{12,13}', k) and v and R_['items'][v[0]][1] == 'f' and k in _cat), None)
     c = ctx(b); errs = []; pg = page(c, errs); pg.goto(base + '#/product/' + str(code)); pg.wait_for_selector('#app h1', timeout=30000)
     try: pg.wait_for_selector('#rcal251', timeout=40000)
     except Exception: pass
