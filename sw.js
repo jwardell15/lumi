@@ -9,7 +9,7 @@
    - photos / CDN libraries: stale-while-revalidate as before. "Save for offline" data (lumi-off) is written by the app and kept across versions. */
 const V = 'lumi-v27.4.2';
 const OFF = 'lumi-off';
-const DATA_EPOCH = '27c'; /* bump when files under data/ change in place (new data release); old data caches are dropped on activate */
+const DATA_EPOCH = '27d'; /* 27.4.2: restaurant refresh changed index-g, g shards, meta, home, sidecars in place */ /* bump when files under data/ change in place (new data release); old data caches are dropped on activate */
 const DC = 'lumi-d-' + DATA_EPOCH;
 const DATA = 'https://lumi-data-cky.pages.dev/';
 const DATA_PRE = ['data/pick15.json', 'data/meta.json', 'data/home27/home.json']; /* small files the Home screen needs, fetched at install (best effort) */
