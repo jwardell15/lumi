@@ -55,6 +55,7 @@ with sync_playwright() as p:
     bad = []; pg2 = page(c, errs); n0 = len(errs)
     for h in dict.fromkeys(links):
         pg2.goto(base + h); pg2.wait_for_timeout(1200); t = pg2.evaluate("document.getElementById('app').innerText")
+        if len(t.strip()) < 25: pg2.wait_for_timeout(2500); t = pg2.evaluate("document.getElementById('app').innerText")  # 27.4: slow pages (menu scan loads chain data) get a second look
         if len(t.strip()) < 25 or 'undefined' in t or 'NaN' in t: bad.append((h, t[:60]))
     ok('[more] every link on the More screen opens a real page (no blank, undefined or NaN)', not bad, bad)
     ok('[more] no page errors while visiting them', len(errs) == n0, errs[n0:])
