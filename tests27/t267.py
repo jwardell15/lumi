@@ -46,10 +46,10 @@ with sync_playwright() as p:
     pg.goto(base + '#/browse'); pg.wait_for_selector('.browse74', timeout=20000); pg.wait_for_timeout(600)
     ok('[places] old Browse hub at #/browse still lists every store and tool (Shop by store, Tools, Pets)', all(w in txt(pg) for w in ['Shop by store', 'Tools', 'Pets', 'Convenience']), txt(pg)[:200])
     # ---------- More ----------
-    pg.goto(base + '#/more'); pg.wait_for_selector('.more27 .mg27', timeout=20000); pg.wait_for_timeout(500)
-    G = pg.evaluate("[...document.querySelectorAll('.mg27')].map(d=>({g:d.querySelector('summary b').innerText,n:d.querySelectorAll('.ml27 a').length,open:d.open}))")
-    ok('[more] grouped screen with 9 collapsible groups, first two open', len(G) == 9 and G[0]['open'] and G[1]['open'] and not any(g['open'] for g in G[2:]), G)
-    links = pg.evaluate("[...document.querySelectorAll('.ml27 a')].map(a=>a.getAttribute('href'))")
+    pg.goto(base + '#/more'); pg.wait_for_selector('.more27 .mg274', timeout=20000); pg.wait_for_timeout(500)
+    G = pg.evaluate("[...document.querySelectorAll('.mg274')].map(d=>({g:d.querySelector('summary b').innerText,n:d.querySelectorAll('.it274').length,open:d.open}))")
+    ok('[more] grouped screen (27.4: 6 groups + About & data), first one open', len(G) == 7 and G[0]['open'] and not any(g['open'] for g in G[1:]), G)
+    links = pg.evaluate("[...document.querySelectorAll('.ml274 a')].map(a=>a.getAttribute('href'))")
     need = ['#/myfoods', '#/today', '#/log', '#/plan', '#/grocery', '#/additives', '#/addwatch', '#/hb', '#/pfas', '#/recalls', '#/water', '#/supp', '#/otc', '#/kitchen', '#/fish', '#/pesticides', '#/air', '#/pet', '#/pet/toxic', '#/patterns', '#/glucose', '#/applehealth', '#/weekly', '#/settings', '#/privacy', '#/whatsnew', '#/about', '#/browse', '#/classic']
     ok('[more] every feature from the plan is one tap away (' + str(len(links)) + ' links)', all(n in links for n in need), [n for n in need if n not in links])
     bad = []; pg2 = page(c, errs); n0 = len(errs)
