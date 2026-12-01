@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '27.4.1';
+const VERSION = '27.4.2';
 const $ = s => document.querySelector(s);
 const app = $('#app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

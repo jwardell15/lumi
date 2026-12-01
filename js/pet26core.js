@@ -3,7 +3,7 @@
    A list with no hit is never "safe": it only means none of these ingredients was found in the list on file. Refresh by hand (tools/README-26.md). */
 (function (root) {
   'use strict';
-  const ASOF = '2026-11-13';
+  const ASOF = '2026-12-01'; // 27.4.2: ASPCA + FDA pages re-read, unchanged
   const S = {
     aspca: ['ASPCA: People foods to avoid feeding your pets', 'https://www.aspca.org/pet-care/animal-poison-control/people-foods-avoid-feeding-your-pets'],
     fdaItems: ['FDA: Potentially dangerous items for your pet', 'https://www.fda.gov/animal-veterinary/animal-health-literacy/potentially-dangerous-items-your-pet'],

@@ -14,7 +14,7 @@ export function legacyRun(q) { const seen = new Set(), items = []; for (const sp
 const BARCODE = /^\d{8,14}$/; // the app opens the product page for a typed barcode
 const lookup = q => { const d = engine.byCode ? engine.byCode(q) : engine.docs.find(x => x.code === q); return { items: d ? [d] : [], note: null, chips: [] }; };
 const run = q => BARCODE.test(q.trim()) ? lookup(q.trim()) : hasQ ? g.Q271.run(engine, q, { specs: SPECS }) : legacyRun(q);
-const golden = json(arg('--golden') || 'tests27/search_golden.json'), cases = golden.cases.filter(c => !arg('--only') || c.q.includes(arg('--only')));
+const golden = json(arg('--golden') || 'tests27/search_golden.json'), cases = golden.cases.filter(c => !arg('--only') || (c.q||'').includes(arg('--only')));
 const by = { cat: {}, type: {} }, fails = [], rows = []; let tq = 0, worst = 0;
 for (const c of cases) {
   const t = performance.now(); let res; try { res = run(c.q); } catch (e) { res = { items: [], err: String(e) }; } const dt = performance.now() - t; tq += dt; worst = Math.max(worst, dt);

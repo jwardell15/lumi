@@ -153,7 +153,7 @@ with sync_playwright() as p:
     ok('[otc] openFDA failure causes no page errors', not e3, e3); c3.close()
     # ================= privacy / disclaimer =================
     go(pg, '#/privacy', '.pg231', 300); t = txt(pg)
-    ok('[privacy] lists NIH DSLD, openFDA drug label and EPA water files; updated date', 'NIH Dietary Supplement Label Database' in t and 'api.ods.od.nih.gov' in t and 'api.fda.gov' in t and 'EPA drinking water data' in t and 'you type a ZIP code' in t and 'Last updated Nov 13, 2026' in t, t[:100])
+    ok('[privacy] lists NIH DSLD, openFDA drug label and EPA water files; updated date', 'NIH Dietary Supplement Label Database' in t and 'api.ods.od.nih.gov' in t and 'api.fda.gov' in t and 'EPA drinking water data' in t and 'you type a ZIP code' in t and 'Last updated Dec 1, 2026' in t, t[:100])
     go(pg, '#/disclaimer', '.pg231', 300); ok('[disclaimer] medicines, supplements and tap water card', 'Medicines, supplements and tap water' in txt(pg) and 'not dosing advice' in txt(pg))
     ok('no page errors (desktop)', not errs, errs); c.close()
     # ================= live APIs (the only two live checks) =================

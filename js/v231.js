@@ -1,6 +1,6 @@
 // ===== Lumi 23.1: "Not medical advice" page, Privacy page, dose-estimate acknowledgement, first-run notice, Delete all my data =====
 (() => {
-  const UPD = 'Nov 13, 2026' /* 25.0: Home & Body flags are not safety ratings */, UPDP = 'Nov 13, 2026' /* 25.0: Home & Body data, product photos; 25.1: recalls; 25.2: DSLD, openFDA labels, water data */, ISSUES = 'https://github.com/jwardell15/lumi/issues';
+  const UPD = 'Nov 13, 2026' /* 25.0: Home & Body flags are not safety ratings */, UPDP = 'Dec 1, 2026' /* 27.4.2: date re-checked; 25.0: Home & Body data, product photos; 25.1: recalls; 25.2: DSLD, openFDA labels, water data */, ISSUES = 'https://github.com/jwardell15/lumi/issues';
   const K_ACK = 'doseAck231', K_FR = 'notice231';
   const acked = () => !!store.get(K_ACK, 0);
   const ext = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
