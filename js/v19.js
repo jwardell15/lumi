@@ -68,14 +68,16 @@ function servCtl19() {
   const s = LumiScore.score(p); if (s.score == null) return;
   const cur = SV19 && SV19.id === p.id ? SV19 : { mult: 1 }; const u = p.liquid ? 'ml' : 'g';
   const base = LumiScore.servBasis(p, { mult: 1 });
+  /* 27.4.1: small dry servings (1 tsp powder = 1.7 g) get 0.1 g steps and a sane max (Joe saw 292 tsp = 497 g of powder) */
+  const fine = base.g > 0 && base.g < 10, mx = p.dryForm && base.kind !== 'item' ? Math.max(100, Math.ceil(base.g * 20)) : 2000;
   const el = document.createElement('div'); el.className = 'sv19c'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Serving size for scores');
   el.innerHTML = `<span class="sv19l">Serving</span>${[0.5, 1, 2].map(x => `<button type="button" data-sv19="${x}" aria-pressed="${!cur.grams && cur.mult === x}">${x === 0.5 ? '½' : x}×</button>`).join('')}
-    <label class="sv19g"><span class="sr-only">Grams</span><input id="sv19in" type="number" inputmode="decimal" min="1" max="2000" step="1" value="${Math.round(cur.grams || base.g * (cur.mult || 1))}" aria-label="Serving in ${u}"> ${u}</label>
+    <label class="sv19g"><span class="sr-only">Grams</span><input id="sv19in" type="number" inputmode="decimal" min="${fine ? 0.1 : 1}" max="${mx}" step="${fine ? 0.1 : 1}" value="${fine ? Math.round((cur.grams || base.g * (cur.mult || 1)) * 10) / 10 : Math.round(cur.grams || base.g * (cur.mult || 1))}" aria-label="Serving in ${u}${p.dryForm ? ' (dry)' : ''}"> ${u}${p.dryForm ? ' dry' : ''}</label>
     <span class="sv19b">${base.kind === 'item' ? '1× = 1 item' : base.kind === 'per100' ? '1× = 100 ' + u + ' (no serving size)' : '1× = ' + esc(base.label)}</span>`;
   card.after(el);
   const go = v => sv19Apply(p, v, v.grams ? '#sv19in' : `[data-sv19="${v.mult}"]`);
   el.querySelectorAll('[data-sv19]').forEach(b => b.onclick = () => go({ mult: +b.dataset.sv19 }));
-  const inp = el.querySelector('#sv19in'); inp.onchange = () => { const g = +inp.value; if (g > 0 && g <= 2000) go(base.kind === 'item' ? { mult: g / 100 } : { grams: g }); };
+  const inp = el.querySelector('#sv19in'); inp.onchange = () => { const g = +inp.value; if (g > 0 && g <= mx) go(base.kind === 'item' ? { mult: g / 100 } : { grams: g }); };
 }
 /* v19.2: the "Carbs for your portion" box and the Serving control stay in sync both ways, and logging/plating use that amount. */
 function sv19Apply(p, v, focusSel) {
