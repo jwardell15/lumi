@@ -53,18 +53,19 @@ function rate(p, opt = {}) {
   /* v19.0: PER SERVING. Nutri-Score-style points are applied to the amounts in one serving, measured against a reference portion
      (100 g for foods, 250 ml for drinks); the serving/reference factor is clamped to 0.5–2.5 so tiny or huge servings can't flip a food's class. */
   const LS0 = typeof self !== 'undefined' && self.LumiScore ? self.LumiScore : (typeof require === 'function' ? require('./score.js') : null);
-  const bevLike = !!p.liquid;
+  const dm = LS0 && LS0.prepG ? LS0.prepG(p) : null; // 27.4.1: a dry drink mix is judged as the drink one labeled serving makes (250 ml)
+  const bevLike = !!p.liquid || !!dm; out.prep = dm ? { g: dm, ml: LS0.PREP_ML } : null;
   { const sb = opt.serv || (LS0 && LS0.servBasis ? LS0.servBasis(p, opt) : { g: 100, kind: 'per100' }); out.servG = sb.g; out.servKind = sb.kind; out.servLabel = sb.label;
     if (!inval0) { const gServ = sb.perItem ? (n._itemG || 100) * sb.g / 100 : sb.g; out.servGEff = Math.round(gServ); const tr = LS0 && LS0.treat ? LS0.treat(p) : null; out.treat = tr;
       /* v19.1: portion floor. Ordinary foods follow the portion down to 0.3 × the reference; savory snacks stop at 0.5 ×; sweets & sugary
          drinks never go below 1 × (a small serving of a treat is still judged as a treat). */
       const snack = !tr && /\b(chips|crisps|puffs|cheese curls|pretzels|crackers|fries|tortilla chips|pork rinds|snack mix|jerky)\b/i.test((p.name || '') + ' ' + (p.cat || ''));
-      const dark = !tr && LS0 && LS0.darkChoc && LS0.darkChoc(p); const fMin = tr ? 1 : snack || dark ? 0.5 : 0.3; let f = Math.max(fMin, Math.min(2.5, gServ / (bevLike ? 250 : 100)));
+      const dark = !tr && LS0 && LS0.darkChoc && LS0.darkChoc(p); const fMin = dm ? 0 : tr ? 1 : snack || dark ? 0.5 : 0.3; let f = Math.max(fMin, Math.min(2.5, gServ / (bevLike ? 250 : 100)));
       /* v19.2: condiments & spreads (not capped) carry a sugar-density penalty below; whole meals use a meal-sized reference (~1/3 DV) */
       const sm = !tr && LS0 && LS0.smallUse ? LS0.smallUse(p) : null; if (sm) { out.small = sm; const s1 = LS0.sugar100(p); if (s1 != null) out.small.s100 = Math.round(s1 * 10) / 10; }
       const kServ = p.meta && p.meta.perItem ? ((p.n || {}).kcal == null ? null : p.n.kcal * sb.g / 100) : (n.kcal == null ? null : n.kcal * gServ / 100);
       if (!tr && !sm && !snack && LS0 && LS0.mealItem && LS0.mealItem(p, kServ)) { f = Math.max(1, Math.min(2.5, kServ / LS0.MEAL_KCAL)); out.meal = { kcal: Math.round(kServ), ref: LS0.MEAL_KCAL }; }
-      out.servF = Math.round(f * 100) / 100;
+      out.servF = Math.round(f * 100) / 100; out._f = f;
       if (f !== 1) n = Object.fromEntries(Object.entries(n).map(([k, v]) => [k, v == null || k === '_itemG' ? v : v * f])); } }
   let kcal = n.kcal; const mac = [n.carbs, n.protein, n.fat];
   if (kcal == null && mac.some(v => v != null)) { kcal = (n.carbs || 0) * 4 + (n.protein || 0) * 4 + (n.fat || 0) * 9; out.est.push('energy'); }
@@ -77,7 +78,7 @@ function rate(p, opt = {}) {
   let fvl = opt.fvl; if (fvl == null) { fvl = FVL_G.test(grp) ? 100 : 0; if (!fvl && /fruit cup|fruit bowl|apple slices|side salad|garden salad|kale crunch|veggie tray|steamed (vegetables|broccoli)|green beans|carrot sticks/i.test(p.name || '')) { fvl = 85; out.est.push('fruit/veg share'); } }
   const adds = additives(p.additives, p.ing); out.adds = adds;
   const known = !!(p.ing && String(p.ing).trim().length > 3) || (p.additives && p.additives.length > 0);
-  const bev = !!p.liquid && !out.small && (!grp || /juice|drink|milk|beverage|nectar|smoothie|soda|\btea\b|coffee|water|lemonade|shake|frost|chiller|latte|cola/i.test(p.name || '')) && !/yog|soup|broth|sauce|syrup|creamer|smoothie bowl/i.test(name);
+  const bev = (!!p.liquid || !!dm) && !out.small && (!grp || /juice|drink|milk|beverage|nectar|smoothie|soda|\btea\b|coffee|water|lemonade|shake|frost|chiller|latte|cola/i.test(p.name || '')) && !/yog|soup|broth|sauce|syrup|creamer|smoothie bowl/i.test(name);
   const isWater = bev && kcal < 1 && su < 0.1 && /water/i.test(name);
   const cheese = !bev && CHEESE.test(name) && !NOTCHEESE.test(p.name || '');
   const fat = !bev && !cheese && (FATS.test(p.cat || '') || FATS.test(p.name || '') && !NOTFAT.test(name) || /Fats and Oils|Nut and Seed/.test(grp)) && (n.fat ?? 0) >= 20;
@@ -97,7 +98,7 @@ function rate(p, opt = {}) {
     cls = fat ? (s <= -6 ? 'A' : s <= 2 ? 'B' : s <= 10 ? 'C' : s <= 18 ? 'D' : 'E') : (s <= 0 ? 'A' : s <= 2 ? 'B' : s <= 10 ? 'C' : s <= 18 ? 'D' : 'E');
     out.ns = { N, P, s, a, pp };
   }
-  out.variant = v; out.grade = cls;
+  out.variant = v === 'beverage' && out.prep ? 'beverage, as prepared' : v; out.grade = cls;
   // map Nutri-Score points to 0-100 within grade bands: A 80-100, B 60-79, C 40-59, D 20-39, E 0-19
   const s = out.ns.s, R = { A: [80, 100], B: [60, 79], C: [40, 59], D: [20, 39], E: [0, 19] }[cls];
   const lim = bev ? { A: [-15, 0], B: [-15, 2], C: [3, 6], D: [7, 9], E: [10, 25] } : fat ? { A: [-20, -6], B: [-5, 2], C: [3, 10], D: [11, 18], E: [19, 40] } : { A: [-15, 0], B: [1, 2], C: [3, 10], D: [11, 18], E: [19, 40] };
@@ -110,12 +111,12 @@ function rate(p, opt = {}) {
     out.additiveScore = asc; out.organic = organic;
     let sc = Math.round(nut * 0.6 + asc * 0.3 + (organic ? 10 : 0)); if (high) sc = Math.min(sc, 49); if (cls === 'E') sc = Math.min(sc, 24); else if (cls === 'D') sc = Math.min(sc, 49); out.score = sc;
   }
-  if (out.treat && out.score > 30) { out.score = 30; out.capped = 'Sweets & sugary drinks are capped at 30 at any serving size (' + out.treat.why + ', ' + out.treat.s100 + ' g sugar per 100 ' + (bevLike ? 'ml' : 'g') + ')'; }
+  if (out.treat && out.score > 30) { out.score = 30; out.capped = 'Sweets & sugary drinks are capped at 30 at any serving size (' + out.treat.why + ', ' + out.treat.s100 + ' g sugar per 100 ' + (out.treat.per || (bevLike ? 'ml' : 'g')) + ')'; }
   if (out.small && out.small.s100 > 10 && out.score != null) { const dp = Math.round(Math.min(25, (out.small.s100 - 10) * 0.4)); if (dp >= 1) { out.score = Math.max(0, out.score - dp); out.small.pen = dp; } }
   out.band = out.score >= 75 ? 'excellent' : out.score >= 50 ? 'good' : out.score >= 25 ? 'poor' : 'bad';
   // negatives / positives (levels judged on the serving-scaled amounts; values shown per serving), Yuka-style
   const lvl = (x, a, b, c) => x <= a ? 0 : x <= b ? 1 : x <= c ? 2 : 3;
-  const DS = x => x / (out.servF || 1) * (out.servGEff || 100) / 100; // display: true amount per serving
+  const DS = x => x / (out._f || out.servF || 1) * (out.servG && out.servKind !== 'item' ? out.servG : (out.servGEff || 100)) / 100; // display: true amount per serving
   const row = (k, title, val, l, desc) => (l >= 2 ? out.neg : out.pos).push({ k, title, val, l, desc });
   if (!isWater) row('kcal', 'Calories', Math.round(DS(kcal)) + ' kcal', bev ? lvl(kcal, 1, 14, 35) : lvl(kcal, 160, 360, 560), bev ? ['Low calorie', 'Low calorie', 'A bit caloric', 'Too caloric'] [lvl(kcal, 1, 14, 35)] : ['Low calorie', 'Low impact', 'A bit too caloric', 'Too caloric'][lvl(kcal, 160, 360, 560)]);
   const sl = bev ? lvl(su, 0.5, 2, 5) : lvl(su, 4.5, 9, 18); row('sug', 'Sugar', (Math.round(DS(su) * 10) / 10) + 'g', sl, ['Low sugar', 'Low impact', 'A bit too sweet', 'Too sweet'][sl]);

@@ -13,17 +13,19 @@ if (!store.get('fb24', 0)) { store.set('factBasis', 'serv'); store.set('fb24', 1
 if (typeof factRows75 === 'function') { const fr0 = factRows75; factRows75 = function () { const F = fr0.apply(this, arguments);
   [F.neg, F.pos].forEach(a => { const i = a.findIndex(r => r.key === 'sugar'), j = a.findIndex(r => r.key === 'net'); if (i > j && j >= 0) { const [r] = a.splice(i, 1); a.splice(j, 0, r); } }); return F; }; }
 if (typeof factCard75 === 'function') factCard75 = function (p, F, hp) {
-  const u = F.unit, per = p.meta && p.meta.perItem, canServ = p.servQ && !per;
-  const tog = per ? '<span class="small bs24">per item (as published)</span>' : canServ ? `<div class="bt75 bt24" role="group" aria-label="Show values per"><button data-b="serv" class="${F.sq ? 'on' : ''}" aria-pressed="${!!F.sq}">per serving (${Math.round(p.servQ)} ${u})</button><button data-b="100" class="sec24 ${F.sq ? '' : 'on'}" aria-pressed="${!F.sq}">per 100 ${u}</button></div>` : `<span class="small bs24">per 100 ${u} · no serving size on file</span>`;
+  const u = F.unit, per = p.meta && p.meta.perItem, canServ = F.can != null ? F.can && !per : p.servQ && !per, dU = u + (p.dryForm ? ' dry' : '');
+  const tog = per ? '<span class="small bs24">per item (as published)</span>' : canServ ? `<div class="bt75 bt24" role="group" aria-label="Show values per"><button data-b="serv" class="${F.sq ? 'on' : ''}" aria-pressed="${!!F.sq}">per serving (${esc(F.lab || Math.round(p.servQ) + ' ' + u)})</button><button data-b="100" class="sec24 ${F.sq ? '' : 'on'}" aria-pressed="${!F.sq}">per 100 ${dU}</button></div>` : `<span class="small bs24">per 100 ${dU} · no serving size on file</span>`;
   let i = 0; const L = rows => rows.map(r => factLi75(r, i++)).join('');
   return `<div class="card fxcard" id="fx75">${F.neg.length ? `<div class="fx-h"><h2>${hp ? 'Blood sugar · ' : ''}Negatives</h2>${tog}</div><ul class="fxl">${L(F.neg)}</ul>` : ''}${F.pos.length ? `<div class="fx-h"><h2>${hp ? 'Blood sugar · ' : ''}Positives</h2>${F.neg.length ? '' : tog}</div><ul class="fxl">${L(F.pos)}</ul>` : ''}</div>`;
 };
 function nutTable24(p, note) {
-  const n = p.n || {}, u = unitOf24(p), per = p.meta && p.meta.perItem, sq = !per && p.servQ ? +p.servQ : null, k = servK24(p), two = !!(sq && store.get('nt100_24', false));
+  /* 27.4.1: the per-serving column is the serving the scores use (Serving control), the same for every section */
+  let S0 = null; try { S0 = LumiScore.score(p); } catch {} const sOK = S0 && S0.servG > 0 && S0.servKind !== 'per100' && S0.servKind !== 'item';
+  const n = p.n || {}, u = unitOf24(p) + (p.dryForm ? ' dry' : ''), per = p.meta && p.meta.perItem, sq = !per && (sOK ? S0.servG : p.servQ ? +p.servQ : null), k = per ? servK24(p) : sq ? sq / 100 : 1, two = !!(sq && store.get('nt100_24', false));
   const f = (v, un = 'g', kk = k) => v == null ? '<span class="small">—</span>' : un === 'mg' ? Math.round(v * kk) + ' mg' : un === 'kcal' ? Math.round(v * kk) : g24(v * kk) + ' g';
   const row = (lab, v, un, key) => `<tr class="${key ? 'key' : ''}"><th scope="row">${lab}</th><td>${f(v, un)}</td>${two ? `<td class="c100">${f(v, un, 1)}</td>` : ''}</tr>`;
   const added = n.added != null ? row('Added sugars', n.added) : `<tr><th scope="row">Added sugars</th><td colspan="${two ? 2 : 1}" class="small">not declared${p.ing && /\b(sugar|syrup|honey|dextrose|cane)\b/i.test(p.ing) ? ' (ingredients list a sugar)' : ''}</td></tr>`;
-  const head = per ? 'per item<br><small>as published</small>' : sq ? servLabel24(p).replace(/^per serving \((.*)\)$/, 'per serving<br><small>$1</small>') : `per 100 ${u}`;
+  const head = per ? 'per item<br><small>as published</small>' : sq && sOK ? `per serving<br><small>${esc(S0.servLabel)}</small>` : sq ? servLabel24(p).replace(/^per serving \((.*)\)$/, 'per serving<br><small>$1</small>') : `per 100 ${u}`;
   return `<div class="card nt24" id="nt24"><div class="fx-h"><h2>Nutrition</h2>${sq ? `<button type="button" class="btn sm sec24" id="nt24t" aria-pressed="${two}">${two ? 'Hide' : 'Show'} per 100 ${u}</button>` : ''}</div>
    <table><thead><tr><th></th><th scope="col">${head}</th>${two ? `<th scope="col" class="c100">per 100 ${u}</th>` : ''}</tr></thead><tbody>
    ${row(n.added === 0 && n.sugars > 0 ? 'Total sugars (all natural)' : 'Total sugars', n.sugars, 'g', 1)}${added}${row('Total carbohydrate', n.carbs, 'g', 1)}${row('Fiber', n.fiber)}${n.polyols ? row('Polyols', n.polyols) : ''}${row('Protein', n.protein)}${row('Fat', n.fat)}${row('Saturated fat', n.sat)}${n.trans != null ? row('Trans fat', n.trans) : ''}${row('Sodium', n.sodiumMg, 'mg')}${row('Calories', n.kcal, 'kcal')}</tbody></table>
@@ -118,9 +120,10 @@ productSwaps20 = async function (p) {
   doc = doc || { code, name: p.name, brand: p.brand, cat: p.cat || '', keys: [], src: /^(r-|ms-)/.test(code) ? 'rest' : 'local', sg: p.servQ || 0, sb: p.meta && p.meta.perItem ? 1 : p.servQ ? 0 : 3 };
   const run = (cur) => { if (!pool) return better24(doc, cur, 3); const d0 = engine.docs, c0 = engine._codes, n0 = engine.N27; engine.docs = pool; engine._codes = null; engine.N27 = SW27.total || d0.length; try { return better24(doc, cur, 3); } finally { engine.docs = d0; engine._codes = c0; engine.N27 = n0; } };
   const draw = () => { if (!location.hash.includes(encodeURIComponent(code)) && !location.hash.includes(code)) return;
-    const k = servK24(p), n = p.n || {}; let sc = null, h = null; try { sc = LumiScore.score(p, { mult: 1 }).score; } catch {} try { h = LumiHealth.rate(p, { mult: 1 }).score; } catch {}
-    if (n.carbs == null || sc == null) return;
-    const cur = { score: sc, h: doc.h != null ? doc.h : h, sugar: n.sugars == null ? null : n.sugars * k, carbs: n.carbs * k, basis: servLabel24(p).replace(/<[^>]+>/g, '') };
+    /* 27.4.1: "This one" uses the same serving and the same live scores as the header (the Serving control), not the index copy */
+    const n = p.n || {}; let S0 = null, sc = null, h = null; try { S0 = LumiScore.score(p); sc = S0.score; } catch {} try { h = HR(p).score; } catch { try { h = LumiHealth.rate(p).score; } catch {} }
+    if (n.carbs == null || sc == null) return; const k = S0.servKind === 'item' ? servK24(p) : (S0.servG || 100) / 100;
+    const cur = { score: sc, h: h != null ? h : doc.h, sugar: n.sugars == null ? null : n.sugars * k, carbs: n.carbs * k, basis: S0.servKind === 'item' ? servLabel24(p).replace(/<[^>]+>/g, '') : S0.servKind === 'per100' ? S0.servLabel : `per serving (${S0.servLabel})` };
     const L = run(cur), html = bcBlock24(doc, cur, L); const old = $('#bc24'); if (old) old.remove();
     const anchor = $('#hcard') || $('#bg8') || app.querySelector('.card'); if (!anchor) return; anchor.insertAdjacentHTML('afterend', html); bcBind24(p); };
   draw(); if (!pool) { try { await loadIndexFull(); draw(); } catch {} }

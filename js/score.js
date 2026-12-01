@@ -16,6 +16,20 @@ const num = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
 const DRINKW = /\b(juice|drinks?|beverages?|milk|soda|cola|water|nectar|smoothies?|tea|coffee|latte|broth|stock|soup|syrup|shakes?|oil|sauce|dressing|kefir|lemonade|punch|wine|beer|liquor|creamer|kombucha|cocktail|ade|vinegar|extract|liquid)\b/i;
 const SOLIDW = /\b(raw|fresh|banana|bananas|apples?|pears?|berries|grapes|melon|vegetables?|beans|rice|bread|cheese|meat|chicken|beef|pork|fish|nuts?|seeds?|flour|cereal|bar|chips|crackers|cookies?|cake|dried|frozen|peeled|whole|sliced|cooked|boiled|baked)\b/i;
 function notSolid(name, liq) { return !!liq && !(SOLIDW.test(name || '') && !DRINKW.test(name || '')); }
+/* 27.4.1: DRY FORM. Powders, dry mixes, instant (not reconstituted) coffee/tea/cocoa, crystals, granules, bouillon, freeze-dried and dehydrated foods
+   are given per 100 g of the DRY product, so they are never treated as a drink in ml (USDA rows like "Beverages, coffee, instant, with whitener"
+   carry a beverage flag). A prepared/reconstituted/diluted row stays a drink. The weak word "instant" alone counts only when the 100 g is energy-dense
+   (a prepared instant drink has ~0-60 kcal per 100 g). dryMix: a dry form that is made up into a drink (coffee, tea, cocoa, drink mix, shake...). */
+const DRYW = /\b(powder(?:ed|s)?|crystals|granules|freeze[- ]dried|dehydrated|lyophili[sz]ed|bouillon|dry mix|drink mix|cocoa mix|instant breakfast powder)\b|\bnot reconstituted\b|,\s*dry\b|\bdry (?:milk|form|mix|powder|creamer|whitener)\b|\bnon ?fat dry\b/i;
+const WEAKDRY = /\binstant\b(?!\s+(?:rice|oat|oatmeal|noodles?|ramen|potato|pudding|grits|mashed))/i;
+const WETW = /\b(prepared|reconstituted|reconsitituted|diluted|ready[- ]to[- ](?:drink|serve|feed)|rtd|made (?:with|from)|brewed|cooked|stewed|boiled|liquid|bottled|canned|refrigerated|chilled|shelf[- ]stable)\b/i;
+const MIXW = /\b(beverages?|drinks?|coffee|tea|cocoa|hot chocolate|chocolate milk|lemonade|punch|shakes?|smoothies?|creamer|whitener|cappuccino|latte|mocha|chai|horchata|electrolyte|hydration|sports drink|milk|malted|ovaltine|nesquik|kool[- ]?aid|tang\b|crystal light|breakfast)\b/i;
+const NOTMIXW = /\b(broth|bouillon|soup|gravy|sauce|pudding|gelatin|jell-?o|cake|frosting|pancake|muffin|brownie|cookie|biscuit|bread|batter|seasoning|spice|dressing|dip|egg|potato|baby food|cereal)\b/i;
+function dryForm(name, n) { const nm = String(name || ''), wet = WETW.test(nm.replace(/\b(not reconstituted|undiluted|unprepared|not prepared)\b/ig, ' '));
+  if (wet) return false; if (DRYW.test(nm)) return true; const kc = n && n.kcal; return WEAKDRY.test(nm) && kc != null && kc >= 60; }
+function dry2741(p) { if (!p) return p; const dry = dryForm(p.name, p.n) || (!!p.liquid && /\b(dried|dry)\b/i.test(p.name || '') && !WETW.test(String(p.name || '').replace(/\b(not reconstituted|undiluted|unprepared|not prepared)\b/ig, '')) && !(p.n && p.n.kcal != null && p.n.kcal < 60)); p.dryForm = dry; p.dryMix = dry && MIXW.test((p.name || '') + ' ' + (p.cat || '')) && !NOTMIXW.test(p.name || '') && !/\bbaking\b|^\W*(?:(?:organic|pure|natural|raw|dutch[- ]process(?:ed)?|unsweetened|100%)\s+)*(?:cocoa|cacao)(?:\s+powder)?\W*$|^cocoa, dry powder/i.test(p.name || '');
+  if (dry && p.liquid) { p.liquid = false; p.wasLiquid = true; } return p; }
+const dryMix = p => !!(p && p.dryMix);
 /* Normalized product: {id, code, name, brand, qty, img, servQ, serv, nova, additives:[e...], ing, cat, cats, naLabel, liquid, src, n:{carbs,sugars,added,fiber,protein,fat,sat,trans,sodiumMg,kcal,polyols}} */
 /* Data sanity: never treat missing/implausible carbs as zero. Returns {ok, issues, dropFiber}. */
 const DRY = /breakfast-cereals|breakfast cereals|granola|muesli|crisps|chips|crackers|biscuits|cookies|pretzel|puff/i;
@@ -111,8 +125,15 @@ function darkChoc(p) {
   return /\b(cacao|cocoa|chocolate|chocolat)\b/i.test(nm) && !/\b(cookies?|cakes?|brownies?|wafers?|biscuits?|truffles?|bonbons?|caramel|filled|milk chocolate|white chocolate|cereal|drink|milk|beverage|cocoa powder|baking)\b/i.test(nm);
 }
 /* sugar per 100 g/ml; restaurant per-item values are spread over an estimated item weight (macro mass ÷ 0.5, drinks ÷ 0.2) */
+/* 27.4.1: a dry drink mix with a labeled dry serving is judged as the drink it makes: one labeled serving made up as one 250 ml drink
+   (the Nutri-Score drink reference). prepG(p) is that dry serving in g, or null when the label gives none. */
+const PREP_ML = 250;
+function prepG(p) { if (!dryMix(p)) return null; const q = drySv(p); return q ? q[1] : null; }
+function drySv(p) { const q = +p.servQ; const P = (p.portions || []).filter(([l, g]) => g > 0 && g <= 60 && /\b(tsp|teaspoons?|tbsp|tablespoons?|scoops?|envelopes?|packets?|sachets?|sticks?|pouch|servings?|nlea|cup|oz|g)\b/i.test(l));
+  if (q >= 0.5 && q <= 60) return [String(p.serv || '').trim(), q]; if (P.length) return [P[0][0], P[0][1]]; return null; }
 function sugar100(p) {
   const n = p.n || {}, liq = !!p.liquid; if (n.sugars == null && n.carbs == null) return null;
+  { const pg = prepG(p); if (pg) return (n.sugars == null ? n.carbs * 0.4 : n.sugars) * pg / PREP_ML; }
   let w = 100; if (p.meta && p.meta.perItem) { const m = (n.carbs || 0) + (n.protein || 0) + (n.fat || 0); w = Math.max(m / (liq ? 0.2 : 0.5), (n.kcal || 0) / (liq ? 1.2 : 4), 20); }
   return (n.sugars == null ? n.carbs * 0.4 : n.sugars) * 100 / w; // sugar not listed: assume 40 % of carbs (typical for cookies/cakes)
 }
@@ -127,14 +148,14 @@ function treat(p) {
   const added = (addR != null && addR >= 0.4) || sugarIng || (addR == null && !ing); // no ingredient list (restaurant menus, bakery items): a sweets-named, sugar-dense food is assumed to have added sugar
   if (!added || /\b(unsweetened|sugar[- ]free|no sugar added|diet|zero sugar|zero)\b/i.test(p.name || '')) return null;
   let why = '';
-  const drink = liq && !/\b(sauces?|ketchup|dressings?|jams?|jell(y|ies)|preserves|spreads?|syrups?|honey|powders?|mix|creamers?|marinades?|salsa|dips?|crisps|chips|pretzels?|ice creams?|frozen desserts?|gelato|sorbet|yog(h)?urts?|soups?|purees?|baby food)\b/i.test(nm);
+  const drink = (liq || !!prepG(p)) && !/\b(sauces?|ketchup|dressings?|jams?|jell(y|ies)|preserves|spreads?|syrups?|honey|powders?|mix|creamers?|marinades?|salsa|dips?|crisps|chips|pretzels?|ice creams?|frozen desserts?|gelato|sorbet|yog(h)?urts?|soups?|purees?|baby food)\b/i.test(prepG(p) ? nm.replace(/\b(powders?|mix(es)?|creamers?)\b/ig, '') : nm);
   const lac = drink && /\b(milks?|kefir|lassi|dairy|yog(h)?urts?|skyr|protein shakes?)\b/i.test(nm) ? 5 : 0; // milk sugar (lactose) isn't added sugar
   if (drink && ((TREAT_DRINK.test(nm) && s100 >= 4 + lac) || s100 >= 6 + lac)) why = 'sweetened drink';
   else if (drink) why = '';
   else if (TREAT_SOLID.test(nm) && s100 >= 12) why = 'sweets/dessert';
   else if (CEREALW.test(nm) && /cereal/i.test(nm) && s100 >= 22) why = 'sugary cereal';
   else if (s100 >= 30) why = 'very high in added sugar';
-  return why ? { why, s100: Math.round(s100 * 10) / 10 } : null;
+  return why ? { why, s100: Math.round(s100 * 10) / 10, per: prepG(p) ? 'ml as prepared' : liq ? 'ml' : 'g' } : null;
 }
 const TREAT_CAP = 30;
 /* v19.2 WHOLE-MEAL items (restaurant entrées, bowls, burgers, sandwiches, plated/frozen meals) are judged for Health against a
@@ -172,6 +193,10 @@ function servBasis(p, opt) {
   if (opt.grams > 0) return { g: opt.grams, kind: 'custom', label: Math.round(opt.grams) + ((p && p.liquid) ? ' ml' : ' g') };
   const m = opt.mult > 0 ? opt.mult : 1, u = p.liquid ? 'ml' : 'g';
   if (p.meta && p.meta.perItem) return { g: 100 * m, kind: 'item', label: m === 1 ? '1 item' : m + ' items', perItem: true };
+  if (p.dryMix || p.wasLiquid) { const d = drySv(p); const r = x => x < 10 ? Math.round(x * 10) / 10 : Math.round(x);
+    if (d) { const lb = d[0] && !/^\d+(\.\d+)?\s*g$/i.test(d[0]) ? d[0].replace(/\s*\([^)]*\)\s*$/, '') + ' (' + r(d[1]) + ' g)' : r(d[1]) + ' g'; return { g: d[1] * m, kind: 'label', label: (m === 1 ? '' : m + ' × ') + lb, dry: true }; }
+    const q0 = +p.servQ; if (q0 >= 1 && q0 <= 1500) return { g: q0 * m, kind: 'label', label: (m === 1 ? '' : m + ' × ') + r(q0) + ' g', dry: true };
+    return { g: 100 * m, kind: 'per100', label: 'per 100 g dry (no serving size)', dry: true }; } // 27.4.1: never a drink default (240 ml) for a powder
   let q = +p.servQ;
   if (q > 60 && smallUse(p)) { const sp = (p.portions || []).filter(([l, g]) => g > 0 && g <= 45 && /tbsp|tablespoon|packet|tsp|teaspoon|portion cup|pat/i.test(l)).sort((a, b) => /tbsp|tablespoon/i.test(b[0]) - /tbsp|tablespoon/i.test(a[0]))[0];
     if (sp) return { g: sp[1] * m, kind: 'label', label: (m === 1 ? '' : m + ' × ') + sp[0].replace(/\s*\([^)]*\)\s*$/, '') + ' (' + Math.round(sp[1]) + ' ' + u + ')' }; q = 0; } // v19.2: condiments are judged per tbsp, not per cup
@@ -187,7 +212,7 @@ function score(p, opt) {
   const pure = pureSugar(p), n = pure ? Object.assign({}, p.n, { added: p.n.sugars }) : (p.n || {}), items = []; // v20.0: honey/syrup/agave sugar = added
   const { net, note } = netCarbs(p); const fiberDropped = quality(p).dropFiber;
   const sb = servBasis(p, opt), G = sb.g, k = G / 100;
-  const base = { net, carbs: net, netNote: note, perServ: null, servQ: p.servQ || null, servG: G, servKind: sb.kind, servLabel: sb.label };
+  const base = { net, carbs: net, netNote: note, perServ: null, servQ: p.servQ || null, servG: G, servKind: sb.kind, servLabel: sb.label, pid: p.id, dryForm: !!p.dryForm, dryMix: !!p.dryMix, wasLiquid: !!p.wasLiquid, prepG: prepG(p) };
   base.perServ = { net: net == null ? null : net * k, carbs: net == null ? null : net * k };
   const q = quality(p); base.quality = q;
   if (net == null) return Object.assign(base, { score: null, band: 'na', label: 'Carbs unknown', items, missing: true });
@@ -215,7 +240,7 @@ function score(p, opt) {
   // v19.1: per-100 g sugar density (added sugar only), so a tiny serving of a very sugary food can't escape
   const tr = treat(p);
   if (sg != null && (sugarIng || (n.added || 0) > 0 || sm)) { const s100 = tr ? tr.s100 : sugar100(p);
-    if (s100 != null) { const dp = liqPen ? Math.min(20, Math.max(0, s100 - 4) * 2) : Math.min(20, Math.max(0, s100 - 10) * 0.4); if (dp >= 0.5) add('density', 'Sugar density: ' + r1(s100) + ' g per 100 ' + (liquid ? 'ml' : 'g'), -dp, 'any serving size'); } }
+    if (s100 != null) { const dp = liqPen ? Math.min(20, Math.max(0, s100 - 4) * 2) : Math.min(20, Math.max(0, s100 - 10) * 0.4); if (dp >= 0.5) add('density', 'Sugar density: ' + r1(s100) + ' g per 100 ' + (prepG(p) ? 'ml as prepared' : liquid ? 'ml' : 'g'), -dp, 'any serving size'); } }
   // --- 2. total carbs per serving (secondary)
   add('carbsServ', 'Total carbs' + ps, -Math.min(35, ncS * 0.7), r1(ncS) + ' g');
   let gi = 0; const hits = [];
@@ -248,7 +273,7 @@ function score(p, opt) {
   if (Math.abs(hidden) >= 0.05) items.push({ key: 'small', label: 'Small amounts (sodium, sat fat, sugar…) combined', pts: Math.round(hidden * 10) / 10, detail: 'each under 0.5' });
   const raw = 100 + items.reduce((s, i) => s + i.pts, 0);
   let sc = Math.max(0, Math.min(100, Math.round(raw)));
-  if (tr && sc > TREAT_CAP) { items.push({ key: 'treat', label: 'Sweets & sugary drinks: capped at ' + TREAT_CAP + ' at any serving size', pts: TREAT_CAP - sc, detail: tr.why + ', ' + tr.s100 + ' g sugar per 100 ' + (liquid ? 'ml' : 'g') }); sc = TREAT_CAP; }
+  if (tr && sc > TREAT_CAP) { items.push({ key: 'treat', label: 'Sweets & sugary drinks: capped at ' + TREAT_CAP + ' at any serving size', pts: TREAT_CAP - sc, detail: tr.why + ', ' + tr.s100 + ' g sugar per 100 ' + (tr.per || (liquid ? 'ml' : 'g')) }); sc = TREAT_CAP; }
   items.sort((a, b) => a.pts - b.pts);
   const missing = [['fiber', 'fiber'], ['sugars', 'sugars'], ['sat', 'sat fat'], ['sodiumMg', 'sodium'], ['protein', 'protein']].filter(([k]) => n[k] == null).map(x => x[1]);
   return Object.assign(base, { score: sc, band: band(sc), label: label(sc), items, missingFields: missing, treat: tr, small: sm, pure, meal: !tr && !sm && n.kcal != null && mealItem(p, n.kcal * G / 100), dark: !tr && darkChoc(p) && (sg || 0) > 0, assumedServing: sb.kind === 'default' || sb.kind === 'per100', netServ: ncS, carbsServ: ncS, sugarServ: sgS });
@@ -282,11 +307,11 @@ function fromOFF(p) {
   const m = p.nutriments || {}; const g = k => num(m[k + '_100g']);
   let sod = g('sodium'); if (sod == null && g('salt') != null) sod = g('salt') / 2.5;
   const cats = (p.categories_tags || []).join(',');
-  return { id: p.code, code: p.code, src: 'off', name: p.product_name || p.product_name_en || p.generic_name || 'Unnamed product', brand: String(p.brands || '').split(',')[0], qty: p.quantity || '',
+  return dry2741({ id: p.code, code: p.code, src: 'off', name: p.product_name || p.product_name_en || p.generic_name || 'Unnamed product', brand: String(p.brands || '').split(',')[0], qty: p.quantity || '',
     img: p.image_front_url || p.image_url || p.image_front_small_url || p.image_small_url || '', servQ: num(p.serving_quantity) || null, serv: p.serving_size || '', nova: num(p.nova_group),
     additives: addTags(p.additives_tags), ing: p.ingredients_text_en || p.ingredients_text || '', cat: (p.categories_tags || []).slice(-1)[0]?.replace(/^\w\w:/, '').replace(/-/g, ' ') || '', cats,
     alg: { allergens: p.allergens_tags || [], traces: p.traces_tags || [], analysis: p.ingredients_analysis_tags || [], labels: p.labels_tags || [] }, organic: (p.labels_tags || []).some(t => /organic/.test(t)), fvl: num(m['fruits-vegetables-legumes-estimate-from-ingredients_100g']) ?? num(m['fruits-vegetables-nuts-estimate-from-ingredients_100g']), naLabel: isNA(p.countries_tags || []), liquid: isLiquid(cats, p.serving_size, p.product_name),
-    n: { carbs: g('carbohydrates'), sugars: g('sugars'), added: g('added-sugars'), fiber: g('fiber'), protein: g('proteins'), fat: g('fat'), sat: g('saturated-fat'), trans: g('trans-fat'), sodiumMg: sod != null ? sod * 1000 : null, kcal: g('energy-kcal') ?? (g('energy') != null ? g('energy') / 4.184 : null), polyols: g('polyols') } };
+    n: { carbs: g('carbohydrates'), sugars: g('sugars'), added: g('added-sugars'), fiber: g('fiber'), protein: g('proteins'), fat: g('fat'), sat: g('saturated-fat'), trans: g('trans-fat'), sodiumMg: sod != null ? sod * 1000 : null, kcal: g('energy-kcal') ?? (g('energy') != null ? g('energy') / 4.184 : null), polyols: g('polyols') } });
 }
 // USDA FDC: nutrient numbers (search results: nutrientNumber/value; detail: nutrient.number/amount). Branded values are per 100 g/ml.
 const FDC = { '205': 'carbs', '269': 'sugars', '539': 'added', '291': 'fiber', '203': 'protein', '204': 'fat', '606': 'sat', '605': 'trans', '307': 'sodiumMg', '208': 'kcal', '299': 'polyols' };
@@ -299,17 +324,17 @@ function fromUSDA(f) {
   const cat = f.brandedFoodCategory || f.foodCategory || (f.foodCategory && f.foodCategory.description) || '';
   const catS = typeof cat === 'string' ? cat : (cat.description || '');
   const name = titleCase(f.description || 'USDA food');
-  return { id: 'fdc-' + f.fdcId, code: gtin, fdcId: f.fdcId, src: 'usda', name, brand: (f.brandName || f.brandOwner) ? titleCase(f.brandName || f.brandOwner) : (f.dataType && f.dataType !== 'Branded' ? 'USDA ' + String(f.dataType).replace(/^sr legacy$/i, 'SR Legacy').replace(/^survey \(fndds\)$/i, 'FNDDS') : ''), qty: f.packageWeight || '',
+  return dry2741({ id: 'fdc-' + f.fdcId, code: gtin, fdcId: f.fdcId, src: 'usda', name, brand: (f.brandName || f.brandOwner) ? titleCase(f.brandName || f.brandOwner) : (f.dataType && f.dataType !== 'Branded' ? 'USDA ' + String(f.dataType).replace(/^sr legacy$/i, 'SR Legacy').replace(/^survey \(fndds\)$/i, 'FNDDS') : ''), qty: f.packageWeight || '',
     img: '', servQ, serv: f.householdServingFullText ? `${f.householdServingFullText} (${f.servingSize}${unit === 'grm' ? 'g' : unit === 'mlt' ? 'ml' : unit})` : servQ ? servQ + unit : '', nova: null, additives: [], ing: (f.ingredients || '').toLowerCase(), cat: catS, cats: catS,
-    naLabel: true, liquid: notSolid(name, /beverage|drink|soda|juice|milk|water/i.test(catS) || unit === 'ml' || unit === 'mlt'), n };
+    naLabel: true, liquid: notSolid(name, /beverage|drink|soda|juice|milk|water/i.test(catS) || unit === 'ml' || unit === 'mlt'), n });
 }
 const titleCase = s => String(s || '').toLowerCase().replace(/(^|[^a-z'’])([a-z])/g, (m, p, c) => p + c.toUpperCase()).replace(/\b(Of|And|With|In|The|A)\b/g, w => w.toLowerCase()).replace(/^./, c => c.toUpperCase());
 /* compact local-index record (see tools/build.js) */
 const DK = ['carbs', 'sugars', 'added', 'fiber', 'protein', 'fat', 'sat', 'trans', 'sodiumMg', 'kcal', 'polyols'];
 function fromCompact(a) {
   const [code, name, brand, qty, img, servQ, serv, nova, nut, adds, ing, cat, flags, portions, meta] = a; const fl = flags || 0; const n = {}; DK.forEach((k, i) => n[k] = nut[i] == null ? null : nut[i]);
-  return { id: code, code: /^\d+$/.test(code) ? code : '', src: meta ? (meta.src.includes('official') ? 'chain' : 'usda') : 'local', fdcId: /^fdc-/.test(code) ? code.slice(4) : undefined, name, brand, qty, img: img ? (img.startsWith('w:') ? (typeof dataURL === 'function' ? dataURL : String)('img/w/' + img.slice(2) + '-200.webp') : img.startsWith('http') ? img : 'https://images.openfoodfacts.org/images/products/' + img) : '', servQ, serv, nova, additives: adds ? adds.split(',') : [], ing, cat, cats: cat, naLabel: !!(fl & 1), liquid: notSolid(name, !!(fl & 2)), carby: fl & 16 ? !!(fl & 4) : undefined, dry: fl & 16 ? !!(fl & 8) : undefined, portions: portions || null, meta: meta || null, hx: a[15] || null, n };
+  return dry2741({ id: code, code: /^\d+$/.test(code) ? code : '', src: meta ? (meta.src.includes('official') ? 'chain' : 'usda') : 'local', fdcId: /^fdc-/.test(code) ? code.slice(4) : undefined, name, brand, qty, img: img ? (img.startsWith('w:') ? (typeof dataURL === 'function' ? dataURL : String)('img/w/' + img.slice(2) + '-200.webp') : img.startsWith('http') ? img : 'https://images.openfoodfacts.org/images/products/' + img) : '', servQ, serv, nova, additives: adds ? adds.split(',') : [], ing, cat, cats: cat, naLabel: !!(fl & 1), liquid: notSolid(name, !!(fl & 2)), carby: fl & 16 ? !!(fl & 4) : undefined, dry: fl & 16 ? !!(fl & 8) : undefined, portions: portions || null, meta: meta || null, hx: a[15] || null, n });
 }
 const imgSize = (u, n) => u ? u.replace(/\.(100|200|400|full)\.jpg$/, '.' + n + '.jpg').replace(/-(200|400)\.webp$/, '-' + n + '.webp') : '';
-return { pureSugar, treat, smallUse, darkChoc, sugar100, mealItem, MEAL_KCAL, TREAT_CAP, servBasis, DEFSERV, implausible, isFiller, DRY, CARBY, imgSize, score, quality, fromOFF, fromUSDA, fromCompact, band, label, netCarbs, addTags, isNA, isLiquid, DK, ADDITIVES };
+return { dryForm, dryMix, prepG, PREP_ML, pureSugar, treat, smallUse, darkChoc, sugar100, mealItem, MEAL_KCAL, TREAT_CAP, servBasis, DEFSERV, implausible, isFiller, DRY, CARBY, imgSize, score, quality, fromOFF, fromUSDA, fromCompact, band, label, netCarbs, addTags, isNA, isLiquid, DK, ADDITIVES };
 });

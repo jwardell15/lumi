@@ -20,7 +20,7 @@ function portionOptions(p) {
   if (p.meta && p.meta.perItem) return [['1 item', 100]];
   (p.portions || []).forEach(([l, g]) => add(l + ` (${r1(g)} g)`, g));
   if (p.servQ && !(p.portions || []).length) add(`Label serving${p.serv ? ': ' + p.serv : ''} (${r1(p.servQ)} ${p.liquid ? 'ml' : 'g'})`, p.servQ);
-  add(`100 ${p.liquid ? 'ml' : 'g'}`, 100); add(`1 ${p.liquid ? 'ml' : 'g'}`, 1);
+  add(`100 ${p.liquid ? 'ml' : 'g'}${p.dryForm ? ' dry' : ''}`, 100); add(`1 ${p.liquid ? 'ml' : 'g'}${p.dryForm ? ' dry' : ''}`, 1);
   if (!p.liquid) { add('1 oz (28.35 g)', 28.35); } else { add('1 fl oz (29.6 ml)', 29.57); add('1 cup (240 ml)', 240); }
   return o;
 }
@@ -38,7 +38,7 @@ function portionCard(p) {
     <div class="por-row"><select id="porSel" aria-label="Portion">${opts.map(([l, g], i) => `<option value="${g}">${esc(l)}</option>`).join('')}</select>
     <div class="qty"><button type="button" data-q="-1" aria-label="Less">−</button><input id="porQty" type="number" inputmode="decimal" min="0" step="0.25" value="1" aria-label="Number of portions"><button type="button" data-q="1" aria-label="More">+</button></div></div>
     <label class="slab2"><span>How much I ate</span><b id="porG"></b></label>
-    <input id="porSlider" type="range" min="0" max="${Math.round(Math.max(def[1] * 4, perItem ? 400 : 500))}" step="${perItem ? 25 : 1}" value="${def[1]}" aria-label="Amount eaten">
+    <input id="porSlider" type="range" min="0" max="${p.dryForm && !perItem ? Math.ceil(Math.max(def[1] * 10, 20)) : Math.round(Math.max(def[1] * 4, perItem ? 400 : 500))}" step="${perItem ? 25 : p.dryForm && def[1] < 10 ? 0.1 : 1}" value="${def[1]}" aria-label="Amount eaten">
     <div class="por-grid" id="porGrid"></div><div class="note" id="porSpeed"></div><div id="porIcr"></div>
     <div class="actions"><button class="btn pri" id="addLog">＋ Add to log</button><button class="btn" id="addPlate">🍽 Add to plate</button></div></div>`;
 }
